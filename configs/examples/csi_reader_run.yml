@@ -1,0 +1,6 @@
+%YAML:1.0
+---
+csi_sensor_id: 0
+source_id: "csi_camera"
+run_id: "csi_reader"
+output_root: "../../experiments"

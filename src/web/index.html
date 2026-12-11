@@ -1,0 +1,203 @@
+<!doctype html>
+<!--
+    告警列表页面：双路模式按摄像头查询，可在选中摄像头的同库记录间切换。
+    浏览器拥有页面和显示状态；不直接访问数据库、文件路径或 GPU。
+    告警抓拍和录像在对应告警行下展开；浏览器管理显示和播放资源。
+    人工确认和关闭通过已有 API 更新告警状态，查库后原位更新对应行，保留展开抓拍。
+    实时画面来自同源 MJPEG 接口，双路使用等高显示区域并保留原始图像比例。
+-->
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>区域告警</title>
+    <style>
+        body {
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 0 20px;
+            font-family: system-ui, sans-serif;
+            color: #172033;
+            background: #f5f7fa;
+        }
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: end;
+            padding: 20px;
+            background: white;
+            border: 1px solid #dce1e8;
+            border-radius: 8px;
+        }
+        label {
+            display: grid;
+            gap: 6px;
+        }
+        [hidden] {
+            display: none;
+        }
+        input, select, button {
+            padding: 10px;
+            font: inherit;
+        }
+        select {
+            max-width: 100%;
+            min-width: 0;
+        }
+        .scope-label {
+            flex: 1;
+            min-width: 0;
+        }
+        button {
+            cursor: pointer;
+        }
+        button:disabled {
+            cursor: wait;
+        }
+        .table-container {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #dce1e8;
+        }
+        #message[data-error="true"] {
+            color: #b42318;
+        }
+        #snapshot-panel, #clip-panel {
+            margin: 0;
+            padding: 16px;
+            background: #f5f7fa;
+            border: 1px solid #dce1e8;
+            border-radius: 8px;
+        }
+        td.evidence-cell {
+            padding: 12px;
+            background: white;
+        }
+        #snapshot-title, #clip-title {
+            overflow-wrap: anywhere;
+        }
+        #snapshot-content img, #clip-video {
+            max-width: 100%;
+            height: auto;
+        }
+        #snapshot-message[data-error="true"], #clip-message[data-error="true"] {
+            color: #b42318;
+        }
+        .live-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+            gap: 16px;
+        }
+        .live-view {
+            margin: 0;
+            max-width: 640px;
+        }
+        .live-view figcaption {
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .live-preview {
+            display: block;
+            width: 100%;
+            height: auto;
+            background: #172033;
+        }
+        .live-grid--dual .live-preview {
+            aspect-ratio: 16 / 9;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body>
+    <h1>区域告警</h1>
+    <section aria-labelledby="live-title">
+        <h2 id="live-title">实时画面</h2>
+        <div class="live-grid">
+            <figure class="live-view">
+                <figcaption id="live-csi-label" hidden>CSI</figcaption>
+                <img id="live-preview" class="live-preview"
+                     width="640" height="480" alt="摄像头实时画面">
+                <p><button type="button" id="live-reconnect"
+                           aria-controls="live-preview">重新连接画面</button></p>
+            </figure>
+            <figure class="live-view" id="live-usb" hidden>
+                <figcaption>USB</figcaption>
+                <img id="live-usb-preview" class="live-preview"
+                     width="640" height="480" alt="USB 摄像头实时画面">
+                <p><button type="button" id="live-usb-reconnect"
+                           aria-controls="live-usb-preview">重新连接 USB</button></p>
+            </figure>
+        </div>
+    </section>
+
+    <form id="query-form">
+        <label id="camera-filter" hidden>
+            摄像头
+            <select id="camera-select" disabled>
+                <option value="csi">CSI</option>
+                <option value="usb">USB</option>
+            </select>
+        </label>
+        <label id="scope-filter" class="scope-label">
+            记录分组
+            <select id="scope-select" required disabled>
+                <option value="">正在加载记录……</option>
+            </select>
+        </label>
+        <label>
+            最多显示
+            <input name="limit" type="number" value="100"
+                   min="1" max="100" step="1" required>
+        </label>
+        <button id="query-button" type="submit" disabled>刷新告警</button>
+    </form>
+
+    <p id="message" role="status" aria-live="polite">
+        正在读取可用记录……
+    </p>
+
+    <section id="clip-panel" hidden aria-labelledby="clip-title">
+        <h2 id="clip-title">事件录像</h2>
+        <button id="clip-close" type="button">关闭录像</button>
+        <p id="clip-message" role="status" aria-live="polite"></p>
+        <video id="clip-video" controls preload="metadata" hidden></video>
+    </section>
+
+    <section id="snapshot-panel" hidden
+             aria-labelledby="snapshot-title">
+        <h2 id="snapshot-title">进入区域抓拍</h2>
+        <p>图片保存于事件进入区域时，并非达到停留阈值时。</p>
+        <button id="snapshot-close" type="button">关闭抓拍</button>
+        <p id="snapshot-message" role="status" aria-live="polite"></p>
+        <p id="snapshot-description" role="status" aria-live="polite" hidden></p>
+        <div id="snapshot-content"></div>
+    </section>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>关联事件编号</th>
+                    <th>告警状态</th>
+                    <th>创建时间</th>
+                    <th>更新时间</th>
+                    <th>证据</th>
+                    <th>处理</th>
+                </tr>
+            </thead>
+            <tbody id="alert-rows"></tbody>
+        </table>
+    </div>
+
+    <script src="./app.js" defer></script>
+</body>
+</html>

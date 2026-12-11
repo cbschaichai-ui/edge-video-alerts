@@ -1,0 +1,7 @@
+%YAML:1.0
+---
+# 视频文件读取配置：省略模型与区域，不执行推理。路径相对本配置文件目录。
+video_path: "../../data/raw/input.mp4"
+source_id: "sample_video"
+run_id: "file_reader"
+output_root: "../../experiments"

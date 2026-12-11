@@ -1,0 +1,11 @@
+%YAML:1.0
+---
+# USB 摄像头读取示例。按实际设备修改 video_path。
+video_path: "/dev/video0"
+v4l2:
+    input_format: "mjpeg"
+    video_size: "640x480"
+    framerate: "30"
+source_id: "usb_camera"
+run_id: "usb_reader"
+output_root: "../../experiments"

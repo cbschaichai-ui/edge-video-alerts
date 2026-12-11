@@ -1,0 +1,11 @@
+%YAML:1.0
+---
+zone_id: demo_zone
+vertices:
+  - [0.45, 0.30]
+  - [0.68, 0.30]
+  - [0.68, 0.65]
+  - [0.45, 0.65]
+
+dwell_seconds: 1.0
+missing_timeout_seconds: 1.0

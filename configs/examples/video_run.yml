@@ -1,0 +1,10 @@
+%YAML:1.0
+---
+# 运行配置：视频文件、TensorRT 与区域事件。路径相对本配置文件目录。
+# 每次运行使用新的 run_id；可用 --run-id 覆盖，不复用已有运行目录。
+video_path: "../../data/raw/input.mp4"
+engine_path: "../../models/tensorrt/person.engine"
+zone_config: "person_zone.yml"
+source_id: "sample_video"
+run_id: "video_config_demo"
+output_root: "../../experiments"
